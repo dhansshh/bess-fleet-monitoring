@@ -1,0 +1,26 @@
+name: bess_fleet
+version: "1.0.0"
+config-version: 2
+profile: bess_fleet
+
+model-paths: ["models"]
+test-paths: ["tests"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  period_start: "2025-01-01 00:00:00+01:00"   # LTSA reporting year (Europe/Berlin)
+  period_end:   "2026-01-01 00:00:00+01:00"
+  short_gap_max_intervals: 4                  # gaps <= 1 h are forward-filled
+
+models:
+  bess_fleet:
+    staging:
+      +materialized: view
+      +schema: staging
+    intermediate:
+      +materialized: table
+      +schema: intermediate
+    marts:
+      +materialized: table
+      +schema: marts

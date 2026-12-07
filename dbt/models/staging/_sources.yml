@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: raw
+    description: >
+      Raw exports from the (simulated) plant systems, written by src/generate_data.py.
+      Read directly from CSV by DuckDB.
+    meta:
+      external_location: "../data/raw/{name}.csv"
+    tables:
+      - name: sites
+        description: Site master data and LTSA contract terms.
+      - name: scada_site
+        description: 15-minute site-level SCADA telemetry. Missing values = communication gaps.
+      - name: tickets
+        description: O&M ticketing export (unplanned faults, planned maintenance, TSO curtailment).

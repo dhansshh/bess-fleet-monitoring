@@ -1,0 +1,10 @@
+# Local DuckDB file; run dbt from inside the dbt/ folder (see README).
+bess_fleet:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: ../data/bess_fleet.duckdb
+      threads: 4
+      settings:
+        TimeZone: Europe/Berlin

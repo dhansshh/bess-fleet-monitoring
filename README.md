@@ -26,20 +26,52 @@ Period: calendar year 2025, 15-minute resolution (105,120 SCADA rows, ~600 ticke
 
 ## Pipeline
 
+The transformations run in **dbt** on a local **DuckDB** database. Python only generates the raw data and builds the dashboard.
+
 ```
-generate_data.py  ->  data/raw/*.csv
-pipeline.py       ->  data/bess_fleet.db (SQLite) + output/*.csv + output/dashboard_data.json
-build_dashboard.py->  output/dashboard.html
+src/generate_data.py      ->  data/raw/*.csv                      (simulated plant exports)
+dbt build                 ->  data/bess_fleet.duckdb              (staging -> intermediate -> marts, 36 tests)
+src/export_dashboard.py   ->  output/dashboard_data.json + CSVs   (reads the marts)
+src/build_dashboard.py    ->  output/dashboard.html
 ```
 
-| Step | What happens |
-|---|---|
-| Ingest | SCADA CSV, ticket export and site master data loaded into SQLite |
-| Validate | duplicate timestamps, regular 15-min sampling, power above rating, SoC within 0–100 % |
-| Clean | gap detection; gaps ≤ 1 h forward-filled; longer gaps matched to EMS communication-loss tickets, unmatched gaps flagged |
-| Availability | interval-level state per block and 15 min (no double counting of overlapping tickets) |
-| LDs | shortfall × rated MW × €450 per MW per %-point, per month |
-| KPIs | SQL views (`sql/performance_kpis.sql`): energy throughput, round-trip efficiency, equivalent full cycles, arbitrage margin, setpoint-tracking violations, data completeness, fault Pareto with MTTR |
+### dbt models
+
+```
+sources (CSV)        staging           intermediate                  marts
+-------------        -------           ------------                  -----
+sites       ──────>  stg_sites   ───┬──────────────────────────────> dim_sites
+scada_site  ──────>  stg_scada   ───┼─> int_scada_gaps ──┬─────────> fct_data_gaps
+                                    │                    └─> int_scada_clean ─┬─> fct_performance_monthly
+                                    │                                         └─> fct_site_hourly
+tickets     ──────>  stg_tickets ───┼─> int_block_interval_state ──────────> fct_availability_monthly
+                                    └──────────────────────────────────────> fct_fault_pareto
+                                                                             rpt_data_quality
+```
+
+| Layer | Model | What happens |
+|---|---|---|
+| Staging | `stg_sites`, `stg_scada`, `stg_tickets` | Read raw CSVs, cast types and timestamps (Europe/Berlin) |
+| Intermediate | `int_scada_gaps` | Gaps-and-islands over missing intervals; gaps ≤ 1 h forward-filled, longer gaps matched to EMS communication-loss tickets, unmatched gaps flagged |
+| | `int_scada_clean` | Gap filling: carry forward, then setpoint for power, linear interpolation for SoC |
+| | `int_block_interval_state` | Block × 15-min grid for the year (1.05 M rows); one outage state per interval, so overlapping tickets are never double counted; planned-maintenance allowance tracked year-to-date |
+| Marts | `fct_availability_monthly` | Contractual availability and liquidated damages per site and month |
+| | `fct_performance_monthly` | Energy throughput, round-trip efficiency, equivalent full cycles, arbitrage revenue, setpoint tracking, data completeness |
+| | `fct_fault_pareto`, `fct_data_gaps`, `fct_site_hourly`, `rpt_data_quality` | Fault Pareto with MTTR, gap log, hourly profile and data-quality summary for the dashboard |
+
+The dashboard is declared as a dbt **exposure**, so `dbt docs` shows the full lineage from raw CSV to dashboard.
+
+### Data tests
+
+36 tests run on every `dbt build`:
+
+- **Generic:** unique / not-null keys, accepted values (event class, gap method, outage state), relationships from SCADA and tickets to sites
+- **Singular** (`dbt/tests/`): one reading per site and interval, regular 15-min sampling, ticket end after start, complete block × interval grid, availability within 0–100 %, LDs charged only below the guarantee
+- **Warnings:** power more than 5 % above rating, SoC outside 0–100 %
+
+### Validation against the original pandas pipeline
+
+The project started as a pandas pipeline (`src/pipeline.py`, kept as reference). `scripts/check_parity.py` recomputes everything in pandas and compares it with the dbt marts. All 105,120 cleaned SCADA rows, 225 gaps, 36 availability months, the KPIs and the fault Pareto match exactly. CI (GitHub Actions) runs `dbt build` and the parity check on every push.
 
 ### Availability formula
 
@@ -78,25 +110,41 @@ Open it in a browser, or host it with GitHub Pages.
 ## Run it
 
 ```bash
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+./run_all.sh                      # generate data -> dbt build -> dashboard
+python scripts/check_parity.py    # optional: dbt vs pandas reference
+```
+
+Or step by step:
+
+```bash
 python src/generate_data.py
-python src/pipeline.py
+cd dbt && dbt build --profiles-dir . && cd ..
+python src/export_dashboard.py
 python src/build_dashboard.py
 ```
 
-Query the database directly:
+Browse the models and lineage:
 
 ```bash
-sqlite3 data/bess_fleet.db "SELECT * FROM v_performance_monthly WHERE site_id='NRW-02';"
+cd dbt && dbt docs generate --profiles-dir . && dbt docs serve --profiles-dir .
+```
+
+Query the marts directly:
+
+```bash
+duckdb data/bess_fleet.duckdb "SELECT * FROM marts.fct_availability_monthly WHERE site_id = 'NRW-02';"
 ```
 
 ## Stack
 
-Python (pandas, NumPy) · SQLite · SQL views · HTML/SVG dashboard (no framework)
+dbt (dbt-duckdb) · DuckDB · SQL · Python (pandas, NumPy) · GitHub Actions · HTML/SVG dashboard (no framework)
 
 ## Possible extensions
 
 - Replace the simulated price with real day-ahead prices (e.g. ENTSO-E Transparency Platform API)
-- Load into Power BI or Grafana from the SQLite database / CSV exports
-- Move storage to a cloud database (Azure SQL / AWS RDS) and schedule the pipeline
+- Load into Power BI or Grafana from the DuckDB marts / CSV exports
+- Swap the DuckDB target for Snowflake / BigQuery / Azure SQL (only `profiles.yml` changes) and schedule `dbt build`
+- Incremental models for the 15-min SCADA table once data arrives daily
 - Battery state-of-health tracking and degradation forecasting

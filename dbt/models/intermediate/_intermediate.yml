@@ -1,0 +1,34 @@
+version: 2
+
+models:
+  - name: int_scada_gaps
+    description: Communication gaps in SCADA, classified as forward_fill, reconciled_ticket or interpolated_unexplained.
+    columns:
+      - name: gap_id
+        tests: [unique, not_null]
+      - name: method
+        tests:
+          - accepted_values:
+              arguments: {values: [forward_fill, reconciled_ticket, interpolated_unexplained]}
+
+  - name: int_scada_clean
+    description: Gap-filled 15-minute SCADA telemetry; gap_fill shows how each interval was treated.
+    columns:
+      - name: p_actual_mw
+        tests: [not_null]
+      - name: soc_pct
+        tests: [not_null]
+      - name: gap_fill
+        tests:
+          - accepted_values:
+              arguments: {values: [none, forward_fill, reconciled_ticket, interpolated_unexplained]}
+
+  - name: int_block_interval_state
+    description: >
+      Block x 15-minute grid for the contract year with one outage state per interval
+      (0 = running, 1 = planned, 2 = unplanned, 3 = grid curtailment) and its contractual treatment.
+    columns:
+      - name: state
+        tests:
+          - accepted_values:
+              arguments: {values: [0, 1, 2, 3], quote: false}

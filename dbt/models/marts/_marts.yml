@@ -1,0 +1,58 @@
+version: 2
+
+models:
+  - name: dim_sites
+    description: Site dimension with rating and contract terms.
+    columns:
+      - name: site_id
+        tests: [unique, not_null]
+
+  - name: fct_availability_monthly
+    description: >
+      Contractual (LTSA) availability per site and month, with downtime split and liquidated
+      damages. Grain: site x month.
+    columns:
+      - name: availability_pct
+        description: (T - counted - excused) / (T - excused), in %.
+        tests: [not_null]
+      - name: ld_eur
+        description: Liquidated damages owed for the month (0 when at or above guarantee).
+        tests: [not_null]
+
+  - name: fct_performance_monthly
+    description: Energy throughput, round-trip efficiency, cycles, arbitrage revenue, setpoint tracking and data completeness per site and month.
+    columns:
+      - name: round_trip_eff_pct
+        tests: [not_null]
+
+  - name: fct_fault_pareto
+    description: Fault Pareto with MTTR per site, category and event class.
+
+  - name: fct_data_gaps
+    description: Log of every SCADA communication gap and how it was treated.
+    columns:
+      - name: gap_id
+        tests: [unique, not_null]
+
+  - name: fct_site_hourly
+    description: Hourly averages of price, setpoint, actual power, SoC and available MW per site.
+
+  - name: rpt_data_quality
+    description: Single-row data-quality summary used by the dashboard.
+
+exposures:
+  - name: operations_dashboard
+    type: dashboard
+    maturity: medium
+    url: ../output/dashboard.html
+    description: Self-contained HTML operations dashboard built by src/export_dashboard.py and src/build_dashboard.py.
+    depends_on:
+      - ref('dim_sites')
+      - ref('fct_availability_monthly')
+      - ref('fct_performance_monthly')
+      - ref('fct_fault_pareto')
+      - ref('fct_data_gaps')
+      - ref('fct_site_hourly')
+      - ref('rpt_data_quality')
+    owner:
+      name: Dhanushya B V

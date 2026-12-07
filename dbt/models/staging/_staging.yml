@@ -1,0 +1,44 @@
+version: 2
+
+models:
+  - name: stg_sites
+    description: One row per BESS site, with rating and LTSA contract terms.
+    columns:
+      - name: site_id
+        tests: [unique, not_null]
+      - name: guaranteed_availability_pct
+        tests: [not_null]
+
+  - name: stg_scada
+    description: Typed 15-minute SCADA telemetry, one row per site and interval. Gaps still contain nulls.
+    columns:
+      - name: site_id
+        tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_sites'), field: site_id}
+      - name: ts
+        tests: [not_null]
+      - name: comms_ok
+        tests:
+          - accepted_values:
+              arguments: {values: [0, 1], quote: false}
+
+  - name: stg_tickets
+    description: Typed O&M tickets. One row per ticket and block.
+    columns:
+      - name: ticket_id
+        tests: [unique, not_null]
+      - name: site_id
+        tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_sites'), field: site_id}
+      - name: event_class
+        tests:
+          - accepted_values:
+              arguments: {values: [unplanned, planned, grid]}
+      - name: start_ts
+        tests: [not_null]
+      - name: end_ts
+        tests: [not_null]
