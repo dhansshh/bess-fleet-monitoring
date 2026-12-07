@@ -1,5 +1,5 @@
 # BESS Fleet Monitor
-
+ 
 An end-to-end data project for a grid-scale **battery energy storage (BESS) fleet**: from raw SCADA telemetry and O&M tickets to contractual availability, liquidated damages (LDs) and an interactive operations dashboard.
 
 > **Data note:** all telemetry, tickets, prices and contract terms are **simulated** (see `src/generate_data.py`). The behaviour is modelled on typical European front-of-meter BESS: price-driven arbitrage, block-level PCS/BMS/HVAC faults, planned maintenance, TSO curtailment and SCADA communication gaps. No real asset is described.
