@@ -1,4 +1,6 @@
 # BESS Fleet Monitor
+
+![CI](https://github.com/dhansshh/bess-fleet-monitoring/actions/workflows/ci.yml/badge.svg)
  
 An end-to-end data project for a grid-scale **battery energy storage (BESS) fleet**: from raw SCADA telemetry and O&M tickets to contractual availability, liquidated damages (LDs) and an interactive operations dashboard.
 
